@@ -62,6 +62,10 @@ atom of each zigzag edge carries two hydrogen atoms.
 nanographene/
   <L>/                     L = 1, 2, 4, ..., 512: size scaling, G0W0+H@PBE (Figures 3, 4, 5)
     rirs_opt_mini/           RI-RS-Opt (r_AO = 6 A, r_W = 30 A, optimized grid), aug-SZV-MOLOPT-ae-mini, all L
+    rirs_opt_mini_new_grid_optimizer/
+                             L = 32, 64, 128 only: same input as rirs_opt_mini, run with the current
+                             CP2K development version, which contains the improved grid
+                             optimization (Table S3; see "Runs with the current CP2K version")
     rirs_mini/               RI-RS, aug-SZV-MOLOPT-ae-mini, all L
     tensor_mini/             tensor-based GW, aug-SZV-MOLOPT-ae-mini, L = 1 ... 32
     rirs_avdz/               RI-RS, aug-cc-pVDZ, L = 1 ... 16
@@ -95,6 +99,7 @@ nanographene/
 | `input.inp` | CP2K input |
 | `output.out` | CP2K output (contains the git revision, the RI-RS statistics and the timers) |
 | `bandstructure_SCF_and_G0W0` | CP2K: per-level DFT and G0W0 energies (columns n, occ/vir, k, e_DFT, Sigma_c, Sigma_x, v_xc, e_G0W0, in eV) |
+| `bandstructure_DFT` | CP2K, only in `rirs_opt_mini_new_grid_optimizer`: per-level DFT energies (columns n, occ/vir, k, e_DFT, in eV) |
 | `struc.xyz` | geometry (Angstrom) |
 | `BASIS_*_all` | Gaussian basis sets (orbital and RI auxiliary) used by the run |
 | `submit.slurm` | job script (nodes, MPI processes, OpenMP threads) |
@@ -106,7 +111,9 @@ nanographene/
 ### CP2K
 
 - CP2K development version 2026.2, git revision **0e87843579** for all CP2K
-  calculations (printed in the header of every `output.out`).
+  calculations (printed in the header of every `output.out`), except the runs
+  in `nanographene/<L>/rirs_opt_mini_new_grid_optimizer` (see "Runs with the
+  current CP2K version" below).
 - All-electron, non-periodic (`PERIODIC NONE`, multipole Poisson solver),
   GAPW scheme, plane-wave cutoff 600 Ry, relative cutoff 60 Ry.
 - G0W0: 30 minimax time and frequency points, filter threshold
@@ -133,6 +140,39 @@ nanographene/
   Fermi-Dirac smearing, Broyden mixing, 100 added MOs, EPS_SCF = 1e-7,
   started from scratch (the requested restart file does not exist, so CP2K
   starts from its default guess).
+
+### Runs with the current CP2K version (Table S3)
+
+The folders `nanographene/<L>/rirs_opt_mini_new_grid_optimizer` (L = 32, 64,
+128) repeat the RI-RS-Opt runs of `nanographene/<L>/rirs_opt_mini` with the
+current CP2K development version, git revision **b9813aeb56**, in which the
+grid optimization has been improved. `input.inp`, the geometry, the basis sets
+and the number of MPI processes and OpenMP threads are identical to those of
+`rirs_opt_mini`. These runs are used only for Table S3, which compares the cost
+of the G0W0 steps of the two revisions. They differ from the runs of the paper
+in the following points:
+
+- Grid optimization: at most 200 evaluations of the fit error (default of this
+  revision) instead of at most 300 L-BFGS-B iterations. The number of grid
+  points is the same as in `rirs_opt_mini`, and the normalized fit error of the
+  three-center integrals after the optimization ("Normalized 3C error" in
+  `output.out`) is 4.9e-7, 4.0e-7 and 5.9e-7 for L = 32, 64, 128, compared to
+  4.8e-7, 4.8e-7 and 5.3e-7 in `rirs_opt_mini`.
+- Other parts of the G0W0 code have also changed between the two revisions, so
+  the polarizability, the screened Coulomb interaction and the self-energy are
+  faster as well (Table S3).
+- The PBE ground state is restarted from converged orbitals (2 to 3 SCF steps).
+  The SCF time and the time of the whole run are therefore not comparable with
+  those of `rirs_opt_mini`; Table S3 contains only the G0W0 part.
+- The default analytic continuation of this revision is a Nevanlinna
+  continuation with Pade fallback ("Input: Analytic continuation" in
+  `output.out`) instead of the Pade model. `bandstructure_SCF_and_G0W0` has one
+  additional header line and marks levels with `*` (not reliable) and `m`
+  (multi-solution level). The G0W0 HOMO-LUMO gaps of these runs are 60 to
+  70 meV larger than those of `rirs_opt_mini` (HOMO 23 to 27 meV lower, LUMO 37
+  to 43 meV higher), whereas the exchange self-energies of the HOMO and the
+  LUMO agree within 5 meV. The quasiparticle energies of these runs are not
+  used in the paper.
 
 ### FHI-aims
 
@@ -176,6 +216,10 @@ FHI-aims levels from the last "GW quasi-particle energy levels" table of
 | `ribbon_scaling.csv` | L x setup (`flavour` = folder name) | see below |
 | `convergence.csv` | one row per scan point | `scan` (folder), `keyword` (CP2K keyword), `value`, then as `ribbon_scaling.csv` |
 
+The runs in `nanographene/<L>/rirs_opt_mini_new_grid_optimizer` are not part of
+the CSV files; `script/si_tables.py` reads their timers directly from
+`output.out` (Table S3).
+
 Columns of `ribbon_scaling.csv` and `convergence.csv`:
 
 | Column | Meaning |
@@ -206,10 +250,16 @@ Columns of `ribbon_scaling.csv` and `convergence.csv`:
 | Figure S1 (Tikhonov parameter) | `figS2_tikhonov.py` | `acc24.csv` |
 | Figure S2 (convergence of the parameters) | `figS1_convergence.py` | `convergence.csv` |
 | Tables S1, S2 | `si_tables.py` (prints the LaTeX rows) | `ribbon_validation.csv` |
+| Table S3 (cost of the G0W0 steps, CP2K revision of the paper vs current revision) | `si_tables.py` (prints the LaTeX rows) | `nanographene/<L>/rirs_opt_mini/output.out`, `nanographene/<L>/rirs_opt_mini_new_grid_optimizer/output.out`, L = 32, 64, 128 |
 
 The scaling exponents in Figures 3 and 4 are least-squares fits of
 log(cost) vs log(L) to the three largest systems of every curve; the scripts
 print them.
+
+Table S3 uses the same step definitions as the `t_*` columns of
+`ribbon_scaling.csv` (`t_grid`, `t_Z_lP`, `t_chi`, `t_W`,
+`t_Sigma_x` + `t_Sigma_c`, `t_QP`, `t_total`), converted to core hours
+(wall time x cores / 3600).
 
 ## Reproducing the CSV files and figures
 
@@ -225,7 +275,7 @@ python fig4_size_scaling.py
 python fig5_scf_vs_gw.py
 python figS1_convergence.py
 python figS2_tikhonov.py
-python si_tables.py                # rows of Tables S1 and S2
+python si_tables.py                # rows of Tables S1, S2 and S3
 pdflatex -output-directory=../fig fig1_workflow.tex
 ```
 
